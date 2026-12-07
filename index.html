@@ -375,7 +375,7 @@ function init(){
   try{
     if(typeof L==='undefined')throw new Error('map library did not load');
     map=L.map('map',{preferCanvas:true}).setView([39.99,-75.14],11);rend=L.canvas({padding:.5});
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors © CARTO'}).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
     layer=L.layerGroup().addTo(map);
   }catch(e){map=null;$('map').innerHTML='<div style="padding:20px;color:#66758c">Map unavailable ('+esc(e.message)+'). The property list still works.</div>'}
   ['q','min','mode','rank','sort','fViol','fPM','fUns','fSaved','fRes','fSer'].forEach(i=>$(i).addEventListener(i==='q'||i==='min'?'input':'change',()=>{limit=150;render()}));
@@ -401,7 +401,7 @@ document.getElementById('delExport').onclick=()=>{const lines=[['folio','address
 const countyViews={del:['Delaware County',39.92,-75.40,11],mont:['Montgomery County',40.21,-75.37,10],ches:['Chester County',39.97,-75.75,10],bucks:['Bucks County',40.34,-75.11,10]};
 let regionalMap;
 const priorCountyChange=$('region').onchange;
-$('region').onchange=function(){priorCountyChange.call(this);const c=countyViews[this.value];$('regionalMapBox').hidden=!c;if(!c)return;$('regionalMapTitle').textContent=c[0]+' map';try{if(!regionalMap){regionalMap=L.map('regionalMap');L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors © CARTO'}).addTo(regionalMap);regionalMap.on('tileerror',()=>{$('regionalMapError').textContent='Some map tiles could not load. Check your connection.'});}regionalMap.setView([c[1],c[2]],c[3]);setTimeout(()=>regionalMap.invalidateSize(),150);}catch(e){$('regionalMapError').textContent='Map unavailable: '+e.message;}};
+$('region').onchange=function(){priorCountyChange.call(this);const c=countyViews[this.value];$('regionalMapBox').hidden=!c;if(!c)return;$('regionalMapTitle').textContent=c[0]+' map';try{if(!regionalMap){regionalMap=L.map('regionalMap');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(regionalMap);regionalMap.on('tileerror',()=>{$('regionalMapError').textContent='Some map tiles could not load. Check your connection.'});}regionalMap.setView([c[1],c[2]],c[3]);setTimeout(()=>regionalMap.invalidateSize(),150);}catch(e){$('regionalMapError').textContent='Map unavailable: '+e.message;}};
 window.addEventListener('resize',()=>{if(map)map.invalidateSize();if(regionalMap&&!$('regionalMapBox').hidden)regionalMap.invalidateSize()});
 </script>
 </body>
