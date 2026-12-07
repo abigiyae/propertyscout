@@ -47,7 +47,7 @@ table.kv td:first-child{color:var(--mute);width:42%}.src{display:block;color:var
 .box{background:#f4f6f9;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
 .box input{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;width:100%;margin:4px 0}
 .err{color:var(--bad)}.lerr{padding:10px 14px;background:#f9e3e0;color:var(--bad);font-size:13px;border-bottom:1px solid var(--line)}
-#diag{background:var(--navy2);color:#f0b4ab;font-size:11.5px;padding:0 14px 6px}#diag:empty{display:none}
+#dw{background:var(--navy2);color:#c9d6e8;font-size:12px;padding:0 14px 6px}#dw summary{cursor:pointer;padding:4px 0;color:#9fb3d1}#diag{color:#f0b4ab;font-size:11.5px;padding:4px 0}#diag div{margin:4px 0;word-break:break-word}
 @media(max-width:899px){#filters{display:none}#filters.open{display:grid}.t{display:none}#tabs{display:flex;position:sticky;top:0;z-index:600}main{display:block;position:relative;flex:none;height:78vh;min-height:420px}#list,#mapwrap{position:absolute;inset:0;width:auto;border:0}#mapwrap{visibility:hidden}main.map #mapwrap{visibility:visible}main.map #list{visibility:hidden}}
 @media(prefers-reduced-motion:no-preference){button{transition:filter .15s}button:hover{filter:brightness(1.1)}}
 </style>
@@ -60,22 +60,23 @@ table.kv td:first-child{color:var(--mute);width:42%}.src{display:block;color:var
   <button id="bImport">Import balances</button>
   <input id="fImport" type="file" accept=".csv,text/csv" hidden>
 </header>
-<div id="status"></div><div id="diag"></div>
+<div id="status"></div><details id="dw"><summary id="dsum">Data diagnostics</summary><div id="diag"></div></details>
 <section id="filters">
   <div><label for="q">Search address, ZIP, owner, council district</label><input id="q" placeholder="e.g. 19134 or 2400 N 5th"></div>
   <div><label for="min">Minimum tax balance ($)</label><input id="min" type="number" inputmode="numeric" value="5000" min="0" step="500"></div>
-  <div><label for="mode">Tax balance filter</label><select id="mode"><option value="inc">Verified ≥ min, plus balance unknown</option><option value="ver">Verified ≥ min only</option></select></div>
+  <div><label for="mode">Tax balance filter</label><select id="mode"><option value="hist">Verified or historical ≥ min</option><option value="cur">Verified (current) ≥ min only</option><option value="any">Include unverified</option></select></div>
   <div><label for="rank">Vacancy confidence</label><select id="rank"><option value="0.5">Any flag (0.5+)</option><option value="0.66">Moderate (0.67+)</option><option value="0.83">High (0.83+)</option><option value="1">Full agreement (1.0)</option></select></div>
   <div><label for="sort">Sort by</label><select id="sort"><option value="bal">Tax balance</option><option value="val">Assessed value</option><option value="rank">Vacancy confidence</option></select></div>
   <div><label class="chk"><input type="checkbox" id="fViol"> Open violations only</label><label class="chk"><input type="checkbox" id="fPM"> Property-maintenance violations</label></div>
   <div><label class="chk"><input type="checkbox" id="fUns"> Unsafe / imminently dangerous</label><label class="chk"><input type="checkbox" id="fSaved"> Saved only</label></div>
+  <div><label class="chk"><input type="checkbox" id="fRes" checked> Residential only</label><label class="chk"><input type="checkbox" id="fSer" checked> Include serious violations not flagged vacant</label></div>
 </section>
 <div id="notice">Loading…</div>
 <div id="tabs"><button id="tList" class="on">List</button><button id="tMap">Map</button><button id="tFilt">Filters</button></div>
 <main id="main">
   <div id="list"><div id="count"></div><div id="items"></div></div>
   <div id="mapwrap"><div id="map"></div>
-    <div class="legend"><span class="dot ok"></span>Verified balance ≥ min &nbsp; <span class="dot" style="background:#7b8aa3"></span>Balance unknown</div></div>
+    <div class="legend"><span class="dot ok"></span>Verified ≥ min &nbsp; <span class="dot" style="background:#c9a04a"></span>Historical ≥ min &nbsp; <span class="dot" style="background:#7b8aa3"></span>Unverified</div></div>
 </main>
 <div id="modal"><div id="sheet"></div></div>
 
@@ -85,7 +86,7 @@ table.kv td:first-child{color:var(--mute);width:42%}.src{display:block;color:var
 const CFG={
   vacantUrl:'https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/Vacant_Indicators_Bldg/FeatureServer/0/query',
   carto:'https://phl.carto.com/api/v2/sql',
-  tables:{opa:'opa_properties_public',viol:'li_violations',unsafe:'unsafe',imm:'imm_dangerous'},
+  tables:{opa:'opa_properties_public',viol:'violations',unsafe:'unsafe',imm:'imm_dang'},
   /* Legacy parcel-level delinquency table. UNVERIFIED: the city's current open data publishes
      tax balances only in aggregate. Set to null to disable. Probe result shows in the status bar. */
   legacyTaxTable:'real_estate_tax_balances',
@@ -100,8 +101,8 @@ const $=id=>document.getElementById(id);
 const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let P=new Map(), manual=LS.get('ps_manual',{}), saved=new Set(LS.get('ps_saved',[]));
 let SRC={}, shown=[], limit=150, map, layer, rend;
-let ST={},DISABLED={},FAILS={},ENQ=[],running=0,GEN=0,LAYER={},PROG={loaded:0,total:null},TAXC=null,IMMT=null;
-const SRCNAMES={vacant:'Vacant indicators',opa:'Assessments (OPA)',viol:'L&I violations',unsafe:'Unsafe bldgs',imm:'Imminently dangerous',tax:'Tax balances'};
+let ST={},DISABLED={},FAILS={},ENQ=[],running=0,GEN=0,LAYER={},PROG={loaded:0,total:null},TAXC=null,TAXMETA=null,PRIO=null;
+const SRCNAMES={vacant:'Vacant indicators',opa:'Assessments (OPA)',viol:'L&I violations',vcand:'Serious-violation search',unsafe:'Unsafe bldgs',imm:'Imminently dangerous',tax:'Tax balances'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>n==null?'—':'$'+Math.round(n).toLocaleString('en-US');
 const fdt=d=>d?new Date(d).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'—';
@@ -109,7 +110,16 @@ const fday=d=>d?new Date(d).toLocaleDateString([], {dateStyle:'medium'}):'—';
 function setSrc(k,state,msg,upd){SRC[k]={state,msg:msg||'',upd:upd||SRC[k]?.upd,at:state==='ok'?Date.now():SRC[k]?.at};renderStatus()}
 function renderStatus(){$('status').innerHTML=Object.keys(SRCNAMES).map(k=>{const s=SRC[k]||{state:'idle'};
  return `<span title="${esc(s.msg)}"><span class="dot ${s.state==='ok'?'ok':s.state==='err'?'err':s.state==='load'?'load':''}"></span><b>${SRCNAMES[k]}</b> <span class="t">${s.state==='ok'?'fetched '+fdt(s.at):s.state==='load'?(k==='vacant'&&PROG.loaded?'loading '+PROG.loaded.toLocaleString()+(PROG.total?' / '+PROG.total.toLocaleString():''):'loading…'):s.state==='err'?'unavailable':'—'}</span>${s.state==='err'?' unavailable':''}</span>`}).join('');
- $('diag').innerHTML=Object.keys(SRCNAMES).filter(k=>SRC[k]&&(SRC[k].state==='err'||/^Partial/.test(SRC[k].msg))).map(k=>`<div><b>${SRCNAMES[k]}:</b> ${esc(SRC[k].msg)}</div>`).join('')}
+  const bad=Object.keys(SRCNAMES).filter(k=>SRC[k]&&SRC[k].msg&&(SRC[k].state==='err'||/^Partial/.test(SRC[k].msg))).length;
+  $('dsum').textContent='Data diagnostics'+(bad?' · '+bad+' issue'+(bad>1?'s':''):'');
+  if(!$('dw').open)return;
+  let d=Object.keys(SRCNAMES).filter(k=>SRC[k]&&SRC[k].msg).map(k=>`<div><b>${SRCNAMES[k]}</b> (${SRC[k].state}): ${esc(SRC[k].msg)}</div>`).join('');
+  if(TAXMETA)d+=`<div><b>Tax table</b> real_estate_tax_balances. Columns: ${esc(TAXMETA.cols.join(', '))}. Amount rule: ${esc(TAXMETA.rule)}. Latest tax periods in table: ${esc(TAXMETA.periods)}. Sample amount fields: ${esc(TAXMETA.sample)}</div>`;
+  if(PRIO)d+=`<div><b>Open-violation priority values</b> ${esc(Array.isArray(PRIO)?PRIO.map(x=>x.v+' ('+x.n+')').join(', '):PRIO)}. “Serious” = priority matching imminent/unsafe/hazard/danger, or a violation title containing unsafe/collapse/imminent.</div>`;
+  const cats={};P.forEach(p=>{if(p.assess){const c=p.assess.cat||'(blank)';cats[c]=(cats[c]||0)+1}});
+  d+=`<div><b>Property categories seen</b> ${esc(Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(e=>e[0]+' ('+e[1]+')').join(', ')||'none yet')}. Residential = single family or multi family.</div>`;
+  d+=`<div><b>Endpoints</b> ArcGIS Vacant_Indicators_Bldg; Carto SQL tables ${Object.values(CFG.tables).join(', ')}, ${esc(CFG.legacyTaxTable||'none')}.</div>`;
+  $('diag').innerHTML=d}
 /* ============ Fetch helpers (all requests have timeouts + readable errors) ============ */
 async function fj(url,ms){
   ms=ms||20000;const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
@@ -163,12 +173,12 @@ async function loadVacant(gen){
       let lat,lng;const gm=f.geometry;
       if(gm){if(gm.x!=null){lng=gm.x;lat=gm.y}else if(gm.rings?.[0]){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of gm.rings[0]){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}lng=(x0+x1)/2;lat=(y0+y1)/2}}
       const rk=g('rank')??a.build_rank,upd=g('upd')??a.date_update;if(typeof upd==='number')maxUpd=Math.max(maxUpd,upd);
-      const r={opa,address:g('addr')||a.address||'',zip:String(g('zip')??a.zipcode??'').slice(0,5),rank:rk==null||rk===''||isNaN(+rk)?null:+rk,owner:[g('own1'),g('own2')].filter(Boolean).join(' / '),bldg:g('desc')||'',district:g('dist')??'',lat,lng,vupd:upd||null,assess:undefined,viol:undefined,unsafe:undefined,imm:undefined};
-      if(!P.has(opa)){P.set(opa,r);recs.push(r)}
+      const r={opa,vac:true,address:g('addr')||a.address||'',zip:String(g('zip')??a.zipcode??'').slice(0,5),rank:rk==null||rk===''||isNaN(+rk)?null:+rk,owner:[g('own1'),g('own2')].filter(Boolean).join(' / '),bldg:g('desc')||'',district:g('dist')??'',lat,lng,vupd:upd||null,assess:undefined,viol:undefined,unsafe:undefined,imm:undefined};
+      PROG.loaded++;const ex=P.get(opa);if(!ex){P.set(opa,r);recs.push(r)}else if(!ex.vac){Object.assign(ex,{vac:true,rank:r.rank,bldg:r.bldg,vupd:r.vupd,owner:ex.owner||r.owner,district:ex.district||r.district,lat:ex.lat??r.lat,lng:ex.lng??r.lng})}
     }
-    if(first&&feats.length&&!recs.length)throw new Error('Records returned but no OPA number field found. Layer fields: '+(LAYER.fields.join(', ')||'unknown')+(LAYER.metaErr?' (metadata error: '+LAYER.metaErr+')':''));
+    if(first&&feats.length&&!PROG.loaded)throw new Error('Records returned but no OPA number field found. Layer fields: '+(LAYER.fields.join(', ')||'unknown')+(LAYER.metaErr?' (metadata error: '+LAYER.metaErr+')':''));
     if(first&&!feats.length)throw new Error('The city layer returned 0 records.');
-    off+=feats.length;PROG.loaded=P.size;renderStatus();
+    off+=feats.length;renderStatus();
     if(first){render();first=false}else scheduleRender();   /* first 100 show immediately */
     enrichQueue(recs.map(r=>r.opa));
     if(!feats.length||(feats.length<size&&!j.exceededTransferLimit))break;
@@ -178,15 +188,31 @@ async function loadVacant(gen){
   setSrc('vacant','ok','',maxUpd||null);
 }
 /* ============ Enrichment (each source is independent; failures never block the list) ============ */
-const taxCols=()=>TAXC||(TAXC=(async()=>{const pr=await carto(`SELECT * FROM ${CFG.legacyTaxTable} LIMIT 1`);if(!pr.length)throw new Error('Legacy table is empty');const c=Object.keys(pr[0]),o=c.find(x=>/^opa/.test(x)),t=c.find(x=>/^total(_due)?$/.test(x)),y=c.find(x=>/most_recent_year/.test(x));if(!o||!t)throw new Error('Unrecognized columns: '+c.slice(0,8).join(', '));return{o,t,y}})());
-const immTable=()=>IMMT||(IMMT=(async()=>{const c=['imm_dangerous','li_imm_dangerous','imminently_dangerous'];let last='';for(const t of c){try{await carto(`SELECT 1 FROM ${t} LIMIT 1`,15000);return t}catch(e){last=e.message}}throw new Error('Table not found (tried '+c.join(', ')+'): '+last)})());
-const flagJob=(k,tf)=>async(ids,l)=>{const t=await tf();const rows=await carto(`SELECT DISTINCT opa_account_num AS id FROM ${t} WHERE opa_account_num IN (${l})`);const s=new Set(rows.map(r=>String(r.id)));for(const id of ids){const p=P.get(id);if(p)p[k]=s.has(id)}};
+const SERIOUS="caseprioritydesc ~* 'imminent|unsafe|hazard|danger' OR violationcodetitle ~* 'unsafe|collaps|imminent'";
+const taxSchema=()=>TAXC||(TAXC=(async()=>{
+  const T=CFG.legacyTaxTable;
+  const smp=await carto(`SELECT * FROM ${T} LIMIT 3`);
+  if(!smp.length)throw new Error('Tax table returned no rows');
+  const cols=Object.keys(smp[0]).filter(c=>!/^the_geom/.test(c));
+  if(!cols.includes('parcel_number')||!cols.includes('tax_period'))throw new Error('Expected parcel_number and tax_period; found: '+cols.join(', '));
+  const num=c=>`COALESCE(NULLIF(regexp_replace(${c}::text,'[^0-9.-]','','g'),'')::numeric,0)`;
+  let expr,rule;
+  if(cols.includes('total')){expr=num('total');rule='sum of each tax period’s "total" column (it already includes principal, interest, penalty and other, so those are never added again)'}
+  else{const comp=['principal','interest','penalty','other'].filter(c=>cols.includes(c));if(!comp.length)throw new Error('No amount columns (total/principal/interest/penalty/other). Columns: '+cols.join(', '));expr=comp.map(num).join('+');rule='sum of '+comp.join(' + ')+' per tax period'}
+  let periods='',maxp=null;
+  try{const r=await carto(`SELECT tax_period::text AS p,count(*) AS n FROM ${T} GROUP BY 1 ORDER BY 1 DESC LIMIT 4`,25000);periods=r.map(x=>x.p+' ('+Number(x.n).toLocaleString()+' rows)').join(', ');maxp=r[0]?.p||null}catch(e){periods='could not be measured ('+e.message+')'}
+  const amtCols=cols.filter(c=>/^(tax_period|total|principal|interest|penalty|other)$/.test(c));
+  const sample=JSON.stringify(smp.map(r=>Object.fromEntries(amtCols.map(c=>[c,r[c]]))));
+  TAXMETA={cols,rule,periods,maxp,sample};renderStatus();
+  return{expr};
+})());
+const flagJob=(k,tbl)=>async(ids,l)=>{const rows=await carto(`SELECT DISTINCT opa_account_num AS id FROM ${tbl} WHERE opa_account_num IN (${l})`);const s=new Set(rows.map(r=>String(r.id)));for(const id of ids){const p=P.get(id);if(p)p[k]=s.has(id)}};
 const JOBS={
   opa:async(ids,l)=>{const rows=await carto(`SELECT parcel_number,location,market_value,category_code_description,year_built,sale_date,sale_price,owner_1 FROM ${CFG.tables.opa} WHERE parcel_number IN (${l})`);const m=new Map(rows.map(r=>[String(r.parcel_number),r]));for(const id of ids){const p=P.get(id);if(!p)continue;const r=m.get(id);p.assess=r?{value:r.market_value,cat:r.category_code_description,yr:r.year_built,sd:r.sale_date,sp:r.sale_price,owner:r.owner_1}:null}},
-  viol:async(ids,l)=>{const rows=await carto(`SELECT opa_account_num AS id,count(*) AS total,sum(CASE WHEN lower(violationstatus)='open' THEN 1 ELSE 0 END) AS open_ct,sum(CASE WHEN lower(violationstatus)='open' AND violationcode LIKE 'PM%' THEN 1 ELSE 0 END) AS pm_open,max(violationdate) AS last FROM ${CFG.tables.viol} WHERE opa_account_num IN (${l}) GROUP BY opa_account_num`);const m=new Map(rows.map(r=>[String(r.id),r]));for(const id of ids){const p=P.get(id);if(!p)continue;const r=m.get(id);p.viol=r?{total:+r.total,open:+r.open_ct,pm:+r.pm_open,last:r.last}:{total:0,open:0,pm:0}}},
-  unsafe:flagJob('unsafe',async()=>CFG.tables.unsafe),
-  imm:flagJob('imm',immTable),
-  tax:async(ids,l)=>{const c=await taxCols();const rows=await carto(`SELECT ${c.o} AS id,${c.t} AS amt${c.y?','+c.y+' AS yr':''} FROM ${CFG.legacyTaxTable} WHERE ${c.o}::text IN (${l})`);for(const r of rows){const p=P.get(String(r.id));if(p)p.legacy={amt:+r.amt,yr:r.yr}}}
+  viol:async(ids,l)=>{const rows=await carto(`SELECT opa_account_num AS id,count(*) AS open_ct,sum(CASE WHEN violationcode LIKE 'PM%' THEN 1 ELSE 0 END) AS pm_open,sum(CASE WHEN ${SERIOUS} THEN 1 ELSE 0 END) AS ser_open,max(violationdate) AS last FROM ${CFG.tables.viol} WHERE violationstatus='OPEN' AND opa_account_num IN (${l}) GROUP BY opa_account_num`);const m=new Map(rows.map(r=>[String(r.id),r]));for(const id of ids){const p=P.get(id);if(!p)continue;const r=m.get(id);p.viol=r?{open:+r.open_ct,pm:+r.pm_open,ser:+r.ser_open,last:r.last}:{open:0,pm:0,ser:0}}},
+  unsafe:flagJob('unsafe',CFG.tables.unsafe),
+  imm:flagJob('imm',CFG.tables.imm),
+  tax:async(ids,l)=>{const t=await taxSchema(),A=t.expr;const rows=await carto(`SELECT parcel_number::text AS id,count(*) AS periods,min(tax_period::text) AS p0,max(tax_period::text) AS p1,sum(${A}) AS net,sum(CASE WHEN ${A}>0 THEN ${A} ELSE 0 END) AS owed,sum(CASE WHEN ${A}<0 THEN ${A} ELSE 0 END) AS credit FROM ${CFG.legacyTaxTable} WHERE parcel_number::text IN (${l}) GROUP BY parcel_number`);const m=new Map(rows.map(r=>[String(r.id),r]));for(const id of ids){const p=P.get(id);if(!p)continue;const r=m.get(id);p.legacy=r?{net:+r.net,owed:+r.owed,credit:+r.credit,periods:+r.periods,p0:String(r.p0).slice(0,4),p1:String(r.p1).slice(0,4)}:null}}
 };
 async function enrichChunk(gen,ids){
   const l=inList(ids);
@@ -198,27 +224,61 @@ async function enrichChunk(gen,ids){
 }
 function enrichQueue(ids){const gen=GEN;for(const c of chunk(ids,150))ENQ.push([gen,c]);for(const k in JOBS)if(!DISABLED[k]&&!SRC[k])SRC[k]={state:'load',msg:''};pump()}
 function pump(){while(running<3&&ENQ.length){const [g,c]=ENQ.shift();if(g!==GEN)continue;running++;enrichChunk(g,c).finally(()=>{running--;scheduleRender();pump()})}}
+const enrichBusy=()=>running>0||ENQ.length>0;
+async function loadViolCands(gen){
+  /* Properties with serious OPEN violations qualify even when the city model has not flagged them vacant. */
+  setSrc('vcand','load');let off=0,added=0;
+  for(;;){
+    if(gen!==GEN)return;
+    const rows=await carto(`SELECT opa_account_num AS id,max(address) AS address,max(zip) AS zip,max(opa_owner) AS owner,max(council_district::text) AS district,avg(ST_Y(the_geom)) AS lat,avg(ST_X(the_geom)) AS lng,count(*) AS n,sum(CASE WHEN violationcode LIKE 'PM%' THEN 1 ELSE 0 END) AS pm,max(violationdate) AS last FROM ${CFG.tables.viol} WHERE violationstatus='OPEN' AND opa_account_num IS NOT NULL AND (${SERIOUS}) GROUP BY opa_account_num ORDER BY opa_account_num LIMIT 1000 OFFSET ${off}`,40000);
+    if(gen!==GEN)return;
+    const recs=[];
+    for(const r of rows){const id=String(r.id||'').replace(/\D/g,'');if(!id||P.has(id))continue;
+      const rec={opa:id,vac:false,address:r.address||'',zip:String(r.zip||'').slice(0,5),rank:null,owner:r.owner||'',bldg:'',district:r.district??'',lat:r.lat==null?undefined:+r.lat,lng:r.lng==null?undefined:+r.lng,vupd:null,assess:undefined,viol:{open:+r.n,pm:+r.pm,ser:+r.n,last:r.last},unsafe:undefined,imm:undefined};
+      P.set(id,rec);recs.push(rec)}
+    added+=recs.length;if(recs.length)enrichQueue(recs.map(r=>r.opa));
+    scheduleRender();
+    if(rows.length<1000||off>=9000)break;
+    off+=1000;
+  }
+  setSrc('vcand','ok',added+' added');
+}
 async function loadAll(){
-  const gen=++GEN;$('bRefresh').disabled=true;P=new Map();SRC={};ST={};DISABLED={};FAILS={};ENQ=[];TAXC=null;IMMT=null;PROG={loaded:0,total:null};
-  if(!CFG.legacyTaxTable){DISABLED.tax=true;SRC.tax={state:'err',msg:'Legacy table disabled'}}
+  const gen=++GEN;$('bRefresh').disabled=true;P=new Map();SRC={};ST={};DISABLED={};FAILS={};ENQ=[];TAXC=null;TAXMETA=null;PRIO=null;PROG={loaded:0,total:null};
+  if(!CFG.legacyTaxTable){DISABLED.tax=true;SRC.tax={state:'err',msg:'Tax table disabled'}}
   renderStatus();render();
-  try{await loadVacant(gen)}catch(e){if(gen===GEN)setSrc('vacant','err',e.message+(P.size?' (kept '+P.size+' loaded records)':''))}
+  carto(`SELECT caseprioritydesc AS v,count(*) AS n FROM ${CFG.tables.viol} WHERE violationstatus='OPEN' GROUP BY caseprioritydesc ORDER BY n DESC LIMIT 12`,25000).then(r=>{if(gen===GEN){PRIO=r;renderStatus()}}).catch(e=>{if(gen===GEN){PRIO='unavailable: '+e.message;renderStatus()}});
+  await Promise.allSettled([
+    loadVacant(gen).catch(e=>{if(gen===GEN)setSrc('vacant','err',e.message+(P.size?' (kept '+P.size+' loaded records)':''))}),
+    loadViolCands(gen).catch(e=>{if(gen===GEN)setSrc('vcand','err',e.message)})]);
   if(gen===GEN){$('bRefresh').disabled=false;render()}
 }
 /* ============ Filtering ============ */
-function bal(p){const m=manual[p.opa];if(m&&m.amt!=null)return{amt:m.amt,src:'manual',asOf:m.asOf,note:m.note};if(p.legacy)return{amt:p.legacy.amt,src:'legacy',asOf:null};return null}
+const RES=/single|multi|residen|apartment|dwelling/i;
+const isRes=p=>{const a=p.assess;return a===undefined?true:a===null?false:RES.test(a.cat||'')};
+function bal(p){
+  const m=manual[p.opa];
+  if(m&&m.amt!=null){const age=m.asOf?(Date.now()-new Date(m.asOf))/864e5:null;return{amt:m.amt,kind:'verified',stale:age!=null&&age>90,asOf:m.asOf,note:m.note}}
+  const g=p.legacy;if(g&&g.net>0)return{amt:g.net,kind:'historical',thru:g.p1,from:g.p0,owed:g.owed,credit:g.credit,periods:g.periods};
+  return null;
+}
 function filtered(){
   const q=$('q').value.trim().toLowerCase(),min=+$('min').value||0,mode=$('mode').value,rk=+$('rank').value-0.001;
+  const effMode=(mode==='hist'&&(enrichBusy()||DISABLED.tax))?'any':mode,res=$('fRes').checked,incSer=$('fSer').checked;
   const out=[];
   for(const p of P.values()){
-    if(p.rank!=null&&p.rank<rk)continue;
+    const vacOK=p.vac&&(p.rank==null||p.rank>=rk),serOK=incSer&&p.viol&&p.viol.ser>0;
+    if(!(vacOK||serOK))continue;
+    if(res&&!isRes(p))continue;
     if($('fSaved').checked&&!saved.has(p.opa))continue;
     if(q&&!(p.address+' '+p.zip+' '+p.owner+' '+p.opa+' district '+p.district).toLowerCase().includes(q))continue;
     if($('fViol').checked&&!(p.viol&&p.viol.open>0))continue;
     if($('fPM').checked&&!(p.viol&&p.viol.pm>0))continue;
     if($('fUns').checked&&!(p.unsafe||p.imm))continue;
     const b=bal(p);
-    if(b){if(b.amt<min)continue}else if(mode==='ver')continue;
+    if(effMode==='cur'){if(!(b&&b.kind==='verified'&&b.amt>=min))continue}
+    else if(effMode==='hist'){if(!(b&&b.amt>=min))continue}
+    else if(b&&b.amt<min)continue;
     out.push(p);
   }
   const s=$('sort').value,v=p=>s==='bal'?(bal(p)?.amt??-1):s==='val'?(+p.assess?.value||-1):(p.rank??-1);
@@ -227,31 +287,33 @@ function filtered(){
 /* ============ Rendering ============ */
 function pills(p){
   let h='';const b=bal(p);
-  h+=`<span class="pill w">Vacancy flag${p.rank!=null?' '+p.rank.toFixed(2):' (city model)'}</span>`;
+  if(p.vac)h+=`<span class="pill w">Vacancy flag${p.rank!=null?' '+p.rank.toFixed(2):' (city model)'}</span>`;
   if(p.viol===undefined)h+=`<span class="pill n">${DISABLED.viol?'Violations unavailable':'Violations loading…'}</span>`;
-  else if(p.viol)h+=p.viol.open>0?`<span class="pill b">${p.viol.open} open violation${p.viol.open>1?'s':''}${p.viol.pm?' ('+p.viol.pm+' PM)':''}</span>`:`<span class="pill n">${p.viol.total} past violations, none open</span>`;
+  else if(p.viol.open>0){h+=`<span class="pill b">${p.viol.open} open violation${p.viol.open>1?'s':''}${p.viol.pm?' ('+p.viol.pm+' PM)':''}</span>`;if(p.viol.ser)h+='<span class="pill b">Serious violations</span>'}
+  else h+='<span class="pill n">No open violations</span>';
   if(p.unsafe)h+='<span class="pill b">Unsafe</span>';if(p.imm)h+='<span class="pill b">Imminently dangerous</span>';
-  if(b)h+=`<span class="pill g">${b.src==='manual'?'Balance verified by you':'Legacy dataset balance'}</span>`;
+  if(b)h+=b.kind==='verified'?`<span class="pill g">Verified balance${b.stale?' (recheck)':''}</span>`:`<span class="pill w">Historical balance (through ${esc(b.thru)})</span>`;
   return h;
 }
 function render(){
-  shown=filtered();const unk=shown.filter(p=>!bal(p)).length,v=SRC.vacant;
-  $('count').innerHTML=`${shown.length.toLocaleString()} matching · ${unk.toLocaleString()} need a tax balance check<br><span class="meta">${P.size.toLocaleString()}${PROG.total?' of '+PROG.total.toLocaleString():''} properties loaded from city data${v?.state==='load'?' · loading more…':''}</span>`;
-  const ok=SRC.tax?.state==='ok';
-  $('notice').innerHTML=ok?'Tax balances come from a legacy city table and may be out of date. Confirm each on the official lookup.':'<b>Per-property tax balances are not published in the city’s open data.</b> Unverified properties are shown as candidates. Open each one’s official tax record, then enter or import the verified balance.';
+  shown=filtered();const v=SRC.vacant,mode=$('mode').value;
+  const nv=shown.filter(p=>bal(p)?.kind==='verified').length,nh=shown.filter(p=>bal(p)?.kind==='historical').length,hold=mode==='hist'&&(enrichBusy()||DISABLED.tax);
+  $('count').innerHTML=`${shown.length.toLocaleString()} matching · ${nv.toLocaleString()} verified · ${nh.toLocaleString()} historical · ${(shown.length-nv-nh).toLocaleString()} unverified<br><span class="meta">${P.size.toLocaleString()} properties loaded (${PROG.loaded.toLocaleString()}${PROG.total?' of '+PROG.total.toLocaleString():''} vacancy-flagged)${v?.state==='load'?' · loading more…':''}${enrichBusy()?' · matching tax and violation records…':''}</span>`;
+  const yr=TAXMETA?.maxp?String(TAXMETA.maxp).slice(0,4):null;
+  $('notice').innerHTML=(DISABLED.tax?'<b>Historical tax data is unavailable right now.</b> Showing unverified candidates.':SRC.tax?.state==='ok'||TAXMETA?`<b>Tax balances are historical.</b> The city’s property-level data ends at tax year ${esc(yr||'unknown')}; it is not a current balance.`:'<b>Matching tax balances…</b>')+' Confirm each property on the official lookup and enter the verified balance.'+(hold&&!DISABLED.tax?' Showing all candidates until matching finishes.':'');
   let html='';
-  if(v?.state==='err')html+=`<div class="lerr">Could not ${P.size?'finish loading':'load'} vacancy data: ${esc(v.msg)}. Tap “Refresh data” to retry.</div>`;
-  html+=shown.slice(0,limit).map(p=>{const b=bal(p);return `<div class="item" data-o="${p.opa}"><div class="top"><div><h3>${esc(p.address||'Address unavailable')}</h3><div class="meta">${esc(p.zip)} · OPA ${p.opa} · ${p.assess?'Assessed '+money(p.assess.value):p.assess===null?'Assessment not found':DISABLED.opa?'Assessment unavailable':'Assessment loading…'}</div></div><div style="text-align:right"><div class="bal ${b?'':'na'}">${b?money(b.amt):'Balance unverified'}</div><button class="star ${saved.has(p.opa)?'on':''}" data-s="${p.opa}" aria-label="Save">★</button></div></div>${pills(p)}</div>`}).join('');
+  if(v?.state==='err')html+=`<div class="lerr">Some city data could not be loaded. Tap “Refresh data” to retry. Details are under Data diagnostics.</div>`;
+  html+=shown.slice(0,limit).map(p=>{const b=bal(p);const amt=b?`<div class="bal">${money(b.amt)}</div><div class="meta" style="margin:0">${b.kind==='verified'?'verified'+(b.stale?' (recheck)':''):'historical · thru '+esc(b.thru)}</div>`:'<div class="bal na">Balance unverified</div>';return `<div class="item" data-o="${p.opa}"><div class="top"><div><h3>${esc(p.address||'Address unavailable')}</h3><div class="meta">${esc(p.zip)} · OPA ${p.opa} · ${p.assess?'Assessed '+money(p.assess.value):p.assess===null?'Assessment not found':DISABLED.opa?'Assessment unavailable':'Assessment loading…'}</div></div><div style="text-align:right">${amt}<button class="star ${saved.has(p.opa)?'on':''}" data-s="${p.opa}" aria-label="Save">★</button></div></div>${pills(p)}</div>`}).join('');
   if(shown.length>limit)html+=`<div style="padding:12px"><button class="ghost" id="more" style="width:100%">Show more (${shown.length-limit} left)</button></div>`;
-  if(!shown.length)html+=`<div style="padding:20px;color:var(--mute)">${!v||v.state==='load'?'Loading properties from the City of Philadelphia…':v.state==='err'&&!P.size?'':'No properties match. Lower the minimum balance or relax the filters.'}</div>`;
+  if(!shown.length)html+=`<div style="padding:20px;color:var(--mute)">${!v||v.state==='load'?'Loading properties from the City of Philadelphia…':v.state==='err'&&!P.size?'':'No properties match. Lower the minimum balance, switch the tax filter to “Include unverified”, or relax the other filters.'}</div>`;
   $('items').innerHTML=html;
   scheduleMap();
 }
 function drawMap(){
   if(!map)return;
   try{layer.clearLayers();const min=+$('min').value||0;
-  for(const p of shown){if(p.lat==null)continue;const b=bal(p),good=b&&b.amt>=min;
-    L.circleMarker([p.lat,p.lng],{renderer:rend,radius:5,weight:1,color:'#0b1f3a',fillColor:good?'#6f9f86':'#7b8aa3',fillOpacity:.85}).on('click',()=>openDetail(p.opa)).bindTooltip(esc(p.address)).addTo(layer)}}
+  for(const p of shown){if(p.lat==null)continue;const b=bal(p),ok=b&&b.amt>=min,col=ok?(b.kind==='verified'?'#6f9f86':'#c9a04a'):'#7b8aa3';
+    L.circleMarker([p.lat,p.lng],{renderer:rend,radius:5,weight:1,color:'#0b1f3a',fillColor:col,fillOpacity:.85}).on('click',()=>openDetail(p.opa)).bindTooltip(esc(p.address)).addTo(layer)}}
   catch(e){console.error(e)}
 }
 /* ============ Detail ============ */
@@ -261,14 +323,15 @@ async function openDetail(opa){
   $('sheet').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px"><div><h2>${esc(p.address)}</h2><div class="meta">Philadelphia, PA ${esc(p.zip)} · OPA ${p.opa}</div></div><button class="ghost" id="close">Close</button></div>
   <div>${pills(p)}</div>
   <table class="kv">
-  ${row('Outstanding tax balance',b?`<b>${money(b.amt)}</b>`:'<span class="err">Not available automatically</span>',b?(b.src==='manual'?`Entered by you · as of ${esc(b.asOf||'date not given')}${b.note?' · '+esc(b.note):''}`:'Legacy city table (possibly stale). Verify on the official lookup.'):'The city’s open data has no per-property balances. Verify on the official Tax Center lookup.')}
+  ${row('Verified balance (current)',b&&b.kind==='verified'?`<b>${money(b.amt)}</b>`:'<span class="err">Not verified yet</span>',b&&b.kind==='verified'?`Entered from the official lookup · as of ${esc(b.asOf||'date not given')}${b.stale?' (older than 90 days, recheck)':''}${b.note?' · '+esc(b.note):''}`:'Use the official lookup below, then enter the balance.')}
+  ${row('Historical balance (city snapshot)',p.legacy?(p.legacy.net>0?`<b>${money(p.legacy.net)}</b>`:'No net balance owed in snapshot ('+money(p.legacy.net)+')'):p.legacy===null?'No record in snapshot':DISABLED.tax?'Unavailable':'Checking…',p.legacy?`Tax years ${esc(p.legacy.p0)}–${esc(p.legacy.p1)} · ${p.legacy.periods} period rows · owed ${money(p.legacy.owed)}, credits ${money(p.legacy.credit)} (net shown). Snapshot data, not a current balance. Source: City of Philadelphia open data (real_estate_tax_balances).`:'')}
   ${row('Assessed value',p.assess?money(p.assess.value):p.assess===null?'Not found':DISABLED.opa?'Unavailable':'Loading…','Office of Property Assessment · opa_properties_public · fetched '+fdt(SRC.opa?.at))}
   ${p.assess?row('Property type / year built',esc(p.assess.cat||'—')+' / '+esc(p.assess.yr||'—'),'OPA'):''}
   ${p.assess?row('Last sale',p.assess.sd?fday(p.assess.sd)+' · '+money(p.assess.sp):'—','OPA'):''}
   ${row('Owner of record',esc(p.owner||p.assess?.owner||'—'),'Vacant indicators / OPA')}
-  ${row('Vacancy indicator',`Model confidence ${p.rank!=null?p.rank.toFixed(2)+' (0.5–1.0)':'not reported'}${p.bldg?' · '+esc(p.bldg):''}`,'City Vacant Property Indicators model; a model output, not a legal finding. Scored '+fday(p.vupd))}
+  ${row('Vacancy indicator',p.vac?`Model confidence ${p.rank!=null?p.rank.toFixed(2)+' (0.5–1.0)':'not reported'}${p.bldg?' · '+esc(p.bldg):''}`:'Not flagged vacant by the city model','City Vacant Property Indicators model; a model output, not a legal finding.'+(p.vupd?' Scored '+fday(p.vupd):''))}
   ${row('Council district',esc(p.district||'—'),'Vacant indicators')}
-  ${row('Violations (since data start)',p.viol?`${p.viol.total} total · ${p.viol.open} open · ${p.viol.pm} open property-maintenance`:'Unavailable','L&I violations · fetched '+fdt(SRC.viol?.at))}
+  ${row('Open violations',p.viol?`${p.viol.open} open · ${p.viol.pm} property-maintenance · ${p.viol.ser} serious`:'Unavailable','L&I violations table · open cases only · fetched '+fdt(SRC.viol?.at))}
   ${row('Unsafe / imminently dangerous',p.unsafe===undefined?'Unavailable':(p.unsafe?'Unsafe listing: yes':'Unsafe listing: none')+' · '+(p.imm?'Imminently dangerous: yes':'Imminently dangerous: none'),'L&I unsafe & imminently dangerous datasets')}
   </table>
   <div class="links"><a href="${CFG.links.tax}" target="_blank" rel="noopener">Official tax balance lookup</a><a href="${CFG.links.prop(p.opa)}" target="_blank" rel="noopener">property.phila.gov</a><a href="${CFG.links.atlas(p.address)}" target="_blank" rel="noopener">Atlas (L&I records)</a></div>
@@ -289,9 +352,9 @@ async function openDetail(opa){
 function toggleSave(o){saved.has(o)?saved.delete(o):saved.add(o);LS.set('ps_saved',[...saved]);render()}
 /* ============ CSV ============ */
 function exportCSV(){
-  const h=['opa_number','address','zip','owner','tax_balance','tax_balance_status','tax_balance_as_of','assessed_value','vacancy_rank','open_violations','open_pm_violations','unsafe','imminently_dangerous','saved','sources'];
+  const h=['opa_number','address','zip','owner','residential','vacancy_flagged','vacancy_rank','tax_balance','tax_balance_status','tax_balance_detail','assessed_value','open_violations','open_pm_violations','serious_violations','unsafe','imminently_dangerous','saved','sources'];
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const rows=shown.map(p=>{const b=bal(p);return [p.opa,p.address,p.zip,p.owner,b?b.amt:'',b?(b.src==='manual'?'verified_by_user':'legacy_unverified'):'not_available',b?.asOf||'',p.assess?.value??'',p.rank,p.viol?.open??'',p.viol?.pm??'',p.unsafe??'',p.imm??'',saved.has(p.opa)?'yes':'','City of Philadelphia open data (OPA, L&I, Vacant Property Indicators); fetched '+new Date().toISOString()].map(q).join(',')});
+  const rows=shown.map(p=>{const b=bal(p);return [p.opa,p.address,p.zip,p.owner,p.assess===undefined?'unknown':isRes(p)?'yes':'no',p.vac?'yes':'no',p.rank??'',b?b.amt:'',b?(b.kind==='verified'?(b.stale?'verified_stale':'verified_current'):'historical_snapshot'):'unverified',b?(b.kind==='verified'?'as of '+(b.asOf||'n/a'):'tax years '+b.from+'-'+b.thru+' (net of credits)'):'',p.assess?.value??'',p.viol?.open??'',p.viol?.pm??'',p.viol?.ser??'',p.unsafe??'',p.imm??'',saved.has(p.opa)?'yes':'','City of Philadelphia open data (OPA, L&I, Vacant Property Indicators, tax balance snapshot); fetched '+new Date().toISOString()].map(q).join(',')});
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[h.join(','),...rows].join('\n')],{type:'text/csv'}));a.download='propertyscout_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
 }
 function splitCSV(l){const o=[];let c='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(ch==='"'){if(q&&l[i+1]==='"'){c+='"';i++}else q=!q}else if(ch===','&&!q){o.push(c);c=''}else c+=ch}o.push(c);return o}
@@ -311,10 +374,10 @@ function init(){
     L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors © CARTO'}).addTo(map);
     layer=L.layerGroup().addTo(map);
   }catch(e){map=null;$('map').innerHTML='<div style="padding:20px;color:#66758c">Map unavailable ('+esc(e.message)+'). The property list still works.</div>'}
-  ['q','min','mode','rank','sort','fViol','fPM','fUns','fSaved'].forEach(i=>$(i).addEventListener(i==='q'||i==='min'?'input':'change',()=>{limit=150;render()}));
+  ['q','min','mode','rank','sort','fViol','fPM','fUns','fSaved','fRes','fSer'].forEach(i=>$(i).addEventListener(i==='q'||i==='min'?'input':'change',()=>{limit=150;render()}));
   $('items').addEventListener('click',e=>{const s=e.target.closest('[data-s]');if(s){e.stopPropagation();toggleSave(s.dataset.s);return}if(e.target.id==='more'){limit+=150;render();return}const it=e.target.closest('.item');if(it)openDetail(it.dataset.o)});
   $('modal').addEventListener('click',e=>{if(e.target.id==='modal')$('modal').classList.remove('show')});
-  $('bRefresh').onclick=loadAll;$('bExport').onclick=exportCSV;$('bImport').onclick=()=>$('fImport').click();
+  $('dw').addEventListener('toggle',renderStatus);$('bRefresh').onclick=loadAll;$('bExport').onclick=exportCSV;$('bImport').onclick=()=>$('fImport').click();
   $('fImport').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(importCSV);e.target.value=''};
   $('tFilt').onclick=()=>$('filters').classList.toggle('open');
   $('tList').onclick=()=>{$('main').classList.remove('map');$('tList').classList.add('on');$('tMap').classList.remove('on')};
