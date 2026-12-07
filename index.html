@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PropertyScout · Philadelphia</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--navy:#0b1f3a;--navy2:#13294b;--navy3:#1d3a63;--green:#6f9f86;--greenD:#4d7d65;--bg:#f4f6f9;--card:#fff;--ink:#14233b;--mute:#66758c;--line:#dde3ec;--warn:#b7791f;--bad:#a8403a}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;letter-spacing:.2px;flex:1}header h1 span{color:var(--green)}
+button,.btn{font:inherit;border:0;border-radius:8px;padding:8px 12px;background:var(--navy3);color:#fff;cursor:pointer}
+button.pri{background:var(--green);color:#08210f;font-weight:600}button:disabled{opacity:.5}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+#status{background:var(--navy2);color:#c9d6e8;font-size:12px;padding:6px 14px;display:flex;gap:6px 14px;flex-wrap:wrap}
+#status b{color:#fff;font-weight:600}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#889}
+.dot.ok{background:var(--green)}.dot.err{background:#e07a6f}.dot.load{background:#e3b341}
+#filters{background:var(--navy);color:#fff;padding:10px 14px 12px;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+#filters label{font-size:12px;color:#b8c6dc;display:block;margin-bottom:3px}
+#filters input,#filters select{width:100%;padding:8px;border-radius:8px;border:1px solid var(--navy3);background:#fff;color:var(--ink);font:inherit}
+#filters .chk{display:flex;align-items:center;gap:6px;font-size:13px;color:#fff;margin:0}#filters .chk input{width:auto}
+#notice{background:#fff7e6;border-bottom:1px solid #f0dcae;color:#6b4a0b;padding:8px 14px;font-size:13px}
+#tabs{display:none;background:var(--card);border-bottom:1px solid var(--line)}
+#tabs button{flex:1;background:none;color:var(--mute);border-radius:0;padding:11px}#tabs button.on{color:var(--navy);font-weight:700;box-shadow:inset 0 -3px var(--green)}
+main{flex:1;min-height:0;display:flex}
+#list{width:430px;overflow:auto;background:var(--card);border-right:1px solid var(--line)}
+#mapwrap{flex:1;position:relative}#map{position:absolute;inset:0}
+.legend{position:absolute;z-index:500;left:10px;bottom:10px;background:#fffffff0;padding:6px 10px;border-radius:8px;font-size:12px;box-shadow:0 1px 6px #0003}
+.item{padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer}.item:hover{background:#f6f9fc}
+.item .top{display:flex;justify-content:space-between;gap:8px}.item h3{margin:0;font-size:15px}
+.meta{color:var(--mute);font-size:12.5px;margin-top:2px}
+.pill{display:inline-block;font-size:11.5px;border-radius:99px;padding:2px 8px;margin:5px 5px 0 0;background:#e8eef6;color:var(--navy)}
+.pill.g{background:#dcebe2;color:var(--greenD)}.pill.w{background:#faecd0;color:var(--warn)}.pill.b{background:#f4dcd9;color:var(--bad)}.pill.n{background:#eceff3;color:var(--mute)}
+.bal{font-weight:700;white-space:nowrap}.bal.na{color:var(--mute);font-weight:500;font-size:12.5px}
+.star{background:none;color:var(--mute);padding:0 4px;font-size:20px;line-height:1}.star.on{color:#d6a622}
+#count{padding:10px 14px;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line)}
+#modal{position:fixed;inset:0;background:#0b1f3a99;z-index:1000;display:none;align-items:flex-end;justify-content:center}
+#modal.show{display:flex}
+#sheet{background:var(--card);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:900px){#modal{align-items:center}#sheet{border-radius:16px}}
+#sheet h2{margin:0 0 2px;font-size:20px}
+table.kv{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}table.kv td{padding:7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+table.kv td:first-child{color:var(--mute);width:42%}.src{display:block;color:var(--mute);font-size:11.5px}
+.sec{font-weight:700;margin-top:14px}.links a{display:inline-block;margin:6px 8px 0 0;padding:8px 12px;border-radius:8px;background:var(--navy);color:#fff;text-decoration:none;font-size:14px}
+.box{background:#f4f6f9;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.box input{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;width:100%;margin:4px 0}
+.err{color:var(--bad)}
+@media(max-width:899px){#tabs{display:flex}main{display:block;position:relative}#list,#mapwrap{position:absolute;inset:0;width:auto;border:0}#mapwrap{visibility:hidden}main.map #mapwrap{visibility:visible}main.map #list{visibility:hidden}}
+@media(prefers-reduced-motion:no-preference){button{transition:filter .15s}button:hover{filter:brightness(1.1)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Property<span>Scout</span> <small style="font-weight:400;color:#b8c6dc;font-size:12px">Philadelphia</small></h1>
+  <button id="bRefresh" class="pri">Refresh data</button>
+  <button id="bExport">Export CSV</button>
+  <button id="bImport">Import balances</button>
+  <input id="fImport" type="file" accept=".csv,text/csv" hidden>
+</header>
+<div id="status"></div>
+<section id="filters">
+  <div><label for="q">Search address, ZIP, owner, council district</label><input id="q" placeholder="e.g. 19134 or 2400 N 5th"></div>
+  <div><label for="min">Minimum tax balance ($)</label><input id="min" type="number" inputmode="numeric" value="5000" min="0" step="500"></div>
+  <div><label for="mode">Tax balance filter</label><select id="mode"><option value="inc">Verified ≥ min, plus balance unknown</option><option value="ver">Verified ≥ min only</option></select></div>
+  <div><label for="rank">Vacancy confidence</label><select id="rank"><option value="0.5">Any flag (0.5+)</option><option value="0.66">Moderate (0.67+)</option><option value="0.83">High (0.83+)</option><option value="1">Full agreement (1.0)</option></select></div>
+  <div><label for="sort">Sort by</label><select id="sort"><option value="bal">Tax balance</option><option value="val">Assessed value</option><option value="rank">Vacancy confidence</option></select></div>
+  <div><label class="chk"><input type="checkbox" id="fViol"> Open violations only</label><label class="chk"><input type="checkbox" id="fPM"> Property-maintenance violations</label></div>
+  <div><label class="chk"><input type="checkbox" id="fUns"> Unsafe / imminently dangerous</label><label class="chk"><input type="checkbox" id="fSaved"> Saved only</label></div>
+</section>
+<div id="notice">Loading…</div>
+<div id="tabs"><button id="tList" class="on">List</button><button id="tMap">Map</button></div>
+<main id="main">
+  <div id="list"><div id="count"></div><div id="items"></div></div>
+  <div id="mapwrap"><div id="map"></div>
+    <div class="legend"><span class="dot ok"></span>Verified balance ≥ min &nbsp; <span class="dot" style="background:#7b8aa3"></span>Balance unknown</div></div>
+</main>
+<div id="modal"><div id="sheet"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* ============ CONFIG: official sources (City of Philadelphia, OpenDataPhilly) ============ */
+const CFG={
+  vacantUrl:'https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/Vacant_Indicators_Bldg/FeatureServer/0/query',
+  carto:'https://phl.carto.com/api/v2/sql',
+  tables:{opa:'opa_properties_public',viol:'li_violations',unsafe:'unsafe',imm:'imm_dangerous'},
+  /* Legacy parcel-level delinquency table. UNVERIFIED: the city's current open data publishes
+     tax balances only in aggregate. Set to null to disable. Probe result shows in the status bar. */
+  legacyTaxTable:'real_estate_tax_balances',
+  links:{
+    prop:o=>'https://property.phila.gov/?p='+o,
+    tax:'https://www.phila.gov/services/payments-assistance-taxes/taxes/property-and-real-estate-taxes/look-up-your-property-tax-balance/',
+    atlas:a=>'https://atlas.phila.gov/'+encodeURIComponent(a)
+  }
+};
+/* ============ State ============ */
+const $=id=>document.getElementById(id);
+const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let P=new Map(), manual=LS.get('ps_manual',{}), saved=new Set(LS.get('ps_saved',[]));
+let SRC={}, shown=[], limit=150, map, layer, rend;
+const SRCNAMES={vacant:'Vacant indicators',opa:'Assessments (OPA)',viol:'L&I violations',unsafe:'Unsafe bldgs',imm:'Imminently dangerous',tax:'Tax balances'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>n==null?'—':'$'+Math.round(n).toLocaleString('en-US');
+const fdt=d=>d?new Date(d).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'—';
+const fday=d=>d?new Date(d).toLocaleDateString([], {dateStyle:'medium'}):'—';
+function setSrc(k,state,msg,upd){SRC[k]={state,msg:msg||'',upd:upd||SRC[k]?.upd,at:state==='ok'?Date.now():SRC[k]?.at};renderStatus()}
+function renderStatus(){$('status').innerHTML=Object.keys(SRCNAMES).map(k=>{const s=SRC[k]||{state:'idle'};
+ return `<span title="${esc(s.msg)}"><span class="dot ${s.state==='ok'?'ok':s.state==='err'?'err':s.state==='load'?'load':''}"></span><b>${SRCNAMES[k]}</b> ${s.state==='ok'?'fetched '+fdt(s.at):s.state==='load'?'loading…':s.state==='err'?'unavailable':'—'}</span>`}).join('')}
+/* ============ Fetch helpers ============ */
+async function carto(sql){const r=await fetch(CFG.carto+'?q='+encodeURIComponent(sql));if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(String(j.error));return j.rows||[]}
+const chunk=(a,n)=>{const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o};
+async function pool(tasks,n){const res=[];let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<tasks.length){const t=tasks[i++];res.push(await t())}}));return res}
+const inList=ids=>ids.map(i=>"'"+String(i).replace(/\D/g,'')+"'").join(',');
+/* ============ Loaders ============ */
+async function loadVacant(){
+  setSrc('vacant','load');const out=new Map();let off=0,maxUpd=0;
+  for(;;){
+    const u=CFG.vacantUrl+'?where=1%3D1&outFields=*&outSR=4326&returnGeometry=true&f=json&resultOffset='+off+'&resultRecordCount=2000';
+    const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error.message||'ArcGIS error');
+    for(const f of j.features||[]){
+      const a={};for(const k in f.attributes)a[k.toLowerCase()]=f.attributes[k];
+      const opa=String(a.opa_id??'').replace(/\D/g,'');if(!opa)continue;
+      let lat,lng;const g=f.geometry;
+      if(g){if(g.x!=null){lng=g.x;lat=g.y}else if(g.rings?.[0]){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of g.rings[0]){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}lng=(x0+x1)/2;lat=(y0+y1)/2}}
+      if(typeof a.date_update==='number')maxUpd=Math.max(maxUpd,a.date_update);
+      out.set(opa,{opa,address:a.address||'',zip:String(a.zipcode??a.zip_code??'').slice(0,5),rank:+a.build_rank||0,owner:[a.owner1,a.owner2].filter(Boolean).join(' / '),bldg:a.bldg_desc||'',district:a.councildistrict??'',lat,lng,vupd:a.date_update||null,assess:undefined,viol:undefined,unsafe:undefined,imm:undefined});
+    }
+    if(!j.exceededTransferLimit)break;off+=2000;
+  }
+  if(!out.size)throw new Error('No records returned');
+  P=out;setSrc('vacant','ok',out.size+' parcels',maxUpd||null);
+}
+async function enrich(key,table,buildSql,apply,label){
+  setSrc(key,'load');const ids=[...P.keys()];let fail=0;
+  const tasks=chunk(ids,150).map(c=>async()=>{try{const rows=await carto(buildSql(inList(c)));apply(rows,c)}catch(e){fail++;SRC[key].msg=String(e.message)}});
+  await pool(tasks,4);
+  if(fail===tasks.length)setSrc(key,'err',SRC[key]?.msg||'failed');else setSrc(key,'ok',fail?fail+' batches failed':'');
+  render();
+}
+const loadOPA=()=>enrich('opa',CFG.tables.opa,l=>`SELECT parcel_number,location,market_value,category_code_description,year_built,sale_date,sale_price,owner_1 FROM ${CFG.tables.opa} WHERE parcel_number IN (${l})`,(rows,c)=>{const m=new Map(rows.map(r=>[String(r.parcel_number),r]));for(const id of c){const p=P.get(id),r=m.get(id);p.assess=r?{value:r.market_value,cat:r.category_code_description,yr:r.year_built,sd:r.sale_date,sp:r.sale_price,owner:r.owner_1}:null}});
+const loadViol=()=>enrich('viol',CFG.tables.viol,l=>`SELECT opa_account_num AS id,count(*) AS total,sum(CASE WHEN lower(violationstatus)='open' THEN 1 ELSE 0 END) AS open_ct,sum(CASE WHEN lower(violationstatus)='open' AND violationcode LIKE 'PM%' THEN 1 ELSE 0 END) AS pm_open,max(violationdate) AS last FROM ${CFG.tables.viol} WHERE opa_account_num IN (${l}) GROUP BY opa_account_num`,(rows,c)=>{const m=new Map(rows.map(r=>[String(r.id),r]));for(const id of c){const r=m.get(id);P.get(id).viol=r?{total:+r.total,open:+r.open_ct,pm:+r.pm_open,last:r.last}:{total:0,open:0,pm:0}}});
+const flagLoader=(k,t)=>()=>enrich(k,t,l=>`SELECT DISTINCT opa_account_num AS id FROM ${t} WHERE opa_account_num IN (${l})`,(rows,c)=>{const s=new Set(rows.map(r=>String(r.id)));for(const id of c)P.get(id)[k]=s.has(id)});
+async function loadTax(){
+  if(!CFG.legacyTaxTable){setSrc('tax','err','Legacy table disabled');return}
+  setSrc('tax','load');
+  try{
+    const probe=await carto(`SELECT * FROM ${CFG.legacyTaxTable} LIMIT 1`);
+    if(!probe.length)throw new Error('Table empty');
+    const cols=Object.keys(probe[0]),opaC=cols.find(c=>/^opa/.test(c)),totC=cols.find(c=>/^total(_due)?$/.test(c)),yrC=cols.find(c=>/most_recent_year/.test(c));
+    if(!opaC||!totC)throw new Error('Unrecognized columns: '+cols.slice(0,8).join(', '));
+    const ids=[...P.keys()];
+    await pool(chunk(ids,150).map(c=>async()=>{const rows=await carto(`SELECT ${opaC} AS id,${totC} AS amt${yrC?','+yrC+' AS yr':''} FROM ${CFG.legacyTaxTable} WHERE ${opaC} IN (${c.map(i=>+i).join(',')})`);for(const r of rows){const p=P.get(String(r.id));if(p)p.legacy={amt:+r.amt,yr:r.yr}}}),4);
+    let maxY=0;P.forEach(p=>{if(p.legacy?.yr)maxY=Math.max(maxY,+p.legacy.yr)});
+    setSrc('tax','ok','Legacy table; most recent year owed in data: '+(maxY||'n/a')+'. May be stale — verify officially.');
+  }catch(e){setSrc('tax','err',String(e.message)+' — no automatic per-property balances. Use official lookup + Import balances.')}
+}
+async function loadAll(){
+  $('bRefresh').disabled=true;SRC={};renderStatus();$('notice').textContent='Loading vacancy data from the City of Philadelphia…';
+  try{await loadVacant()}catch(e){setSrc('vacant','err',e.message);$('notice').innerHTML='<span class="err">Could not load the city vacancy dataset ('+esc(e.message)+'). Check your connection and tap Refresh.</span>';$('bRefresh').disabled=false;render();return}
+  render();
+  await Promise.all([loadOPA(),loadViol(),flagLoader('unsafe',CFG.tables.unsafe)(),flagLoader('imm',CFG.tables.imm)(),loadTax()]);
+  $('bRefresh').disabled=false;render();
+}
+/* ============ Filtering ============ */
+function bal(p){const m=manual[p.opa];if(m&&m.amt!=null)return{amt:m.amt,src:'manual',asOf:m.asOf,note:m.note};if(p.legacy)return{amt:p.legacy.amt,src:'legacy',asOf:null};return null}
+function filtered(){
+  const q=$('q').value.trim().toLowerCase(),min=+$('min').value||0,mode=$('mode').value,rk=+$('rank').value-0.001;
+  const out=[];
+  for(const p of P.values()){
+    if(p.rank<rk)continue;
+    if($('fSaved').checked&&!saved.has(p.opa))continue;
+    if(q&&!(p.address+' '+p.zip+' '+p.owner+' '+p.opa+' district '+p.district).toLowerCase().includes(q))continue;
+    if($('fViol').checked&&!(p.viol&&p.viol.open>0))continue;
+    if($('fPM').checked&&!(p.viol&&p.viol.pm>0))continue;
+    if($('fUns').checked&&!(p.unsafe||p.imm))continue;
+    const b=bal(p);
+    if(b){if(b.amt<min)continue}else if(mode==='ver')continue;
+    out.push(p);
+  }
+  const s=$('sort').value,v=p=>s==='bal'?(bal(p)?.amt??-1):s==='val'?(+p.assess?.value||-1):p.rank;
+  out.sort((a,b)=>v(b)-v(a));return out;
+}
+/* ============ Rendering ============ */
+function pills(p){
+  let h='';const b=bal(p);
+  h+=`<span class="pill w">Vacancy flag ${p.rank.toFixed(2)}</span>`;
+  if(p.viol===undefined)h+='<span class="pill n">Violations loading…</span>';
+  else if(p.viol)h+=p.viol.open>0?`<span class="pill b">${p.viol.open} open violation${p.viol.open>1?'s':''}${p.viol.pm?' ('+p.viol.pm+' PM)':''}</span>`:`<span class="pill n">${p.viol.total} past violations, none open</span>`;
+  if(p.unsafe)h+='<span class="pill b">Unsafe</span>';if(p.imm)h+='<span class="pill b">Imminently dangerous</span>';
+  if(b)h+=`<span class="pill g">${b.src==='manual'?'Balance verified by you':'Legacy dataset balance'}</span>`;
+  return h;
+}
+function render(){
+  shown=filtered();const unk=shown.filter(p=>!bal(p)).length;
+  $('count').textContent=`${shown.length.toLocaleString()} properties · ${unk.toLocaleString()} need a tax balance check`;
+  const ok=SRC.tax?.state==='ok';
+  $('notice').innerHTML=ok?'Tax balances come from a legacy city table and may be out of date. Confirm each on the official lookup.':'<b>Per-property tax balances are not published in the city’s open data.</b> Unverified properties are shown as candidates. Open each one’s official tax record, then enter or import the verified balance.';
+  $('items').innerHTML=shown.slice(0,limit).map(p=>{const b=bal(p);return `<div class="item" data-o="${p.opa}"><div class="top"><div><h3>${esc(p.address||'Address unavailable')}</h3><div class="meta">${esc(p.zip)} · OPA ${p.opa} · ${p.assess?'Assessed '+money(p.assess.value):p.assess===null?'Assessment not found':'Assessment loading…'}</div></div><div style="text-align:right"><div class="bal ${b?'':'na'}">${b?money(b.amt):'Balance unverified'}</div><button class="star ${saved.has(p.opa)?'on':''}" data-s="${p.opa}" aria-label="Save">★</button></div></div>${pills(p)}</div>`}).join('')+(shown.length>limit?`<div style="padding:12px"><button class="ghost" id="more" style="width:100%">Show more (${shown.length-limit} left)</button></div>`:'')||'';
+  if(!shown.length)$('items').innerHTML='<div style="padding:20px;color:var(--mute)">No properties match. Lower the minimum balance, relax filters, or wait for data to finish loading.</div>';
+  drawMap();
+}
+function drawMap(){
+  if(!map)return;layer.clearLayers();const min=+$('min').value||0;
+  for(const p of shown){if(p.lat==null)continue;const b=bal(p),good=b&&b.amt>=min;
+    L.circleMarker([p.lat,p.lng],{renderer:rend,radius:5,weight:1,color:'#0b1f3a',fillColor:good?'#6f9f86':'#7b8aa3',fillOpacity:.85}).on('click',()=>openDetail(p.opa)).bindTooltip(esc(p.address)).addTo(layer)}
+}
+/* ============ Detail ============ */
+async function openDetail(opa){
+  const p=P.get(opa);if(!p)return;const b=bal(p),m=manual[opa]||{};
+  const row=(k,v,s)=>`<tr><td>${k}</td><td>${v}${s?`<span class="src">${s}</span>`:''}</td></tr>`;
+  $('sheet').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px"><div><h2>${esc(p.address)}</h2><div class="meta">Philadelphia, PA ${esc(p.zip)} · OPA ${p.opa}</div></div><button class="ghost" id="close">Close</button></div>
+  <div>${pills(p)}</div>
+  <table class="kv">
+  ${row('Outstanding tax balance',b?`<b>${money(b.amt)}</b>`:'<span class="err">Not available automatically</span>',b?(b.src==='manual'?`Entered by you · as of ${esc(b.asOf||'date not given')}${b.note?' · '+esc(b.note):''}`:'Legacy city table (possibly stale). Verify on the official lookup.'):'The city’s open data has no per-property balances. Verify on the official Tax Center lookup.')}
+  ${row('Assessed value',p.assess?money(p.assess.value):p.assess===null?'Not found':'Loading…','Office of Property Assessment · opa_properties_public · fetched '+fdt(SRC.opa?.at))}
+  ${p.assess?row('Property type / year built',esc(p.assess.cat||'—')+' / '+esc(p.assess.yr||'—'),'OPA'):''}
+  ${p.assess?row('Last sale',p.assess.sd?fday(p.assess.sd)+' · '+money(p.assess.sp):'—','OPA'):''}
+  ${row('Owner of record',esc(p.owner||p.assess?.owner||'—'),'Vacant indicators / OPA')}
+  ${row('Vacancy indicator',`Model confidence ${p.rank.toFixed(2)} (0.5–1.0)${p.bldg?' · '+esc(p.bldg):''}`,'City Vacant Property Indicators model; a model output, not a legal finding. Scored '+fday(p.vupd))}
+  ${row('Council district',esc(p.district||'—'),'Vacant indicators')}
+  ${row('Violations (since data start)',p.viol?`${p.viol.total} total · ${p.viol.open} open · ${p.viol.pm} open property-maintenance`:'Unavailable','L&I violations · fetched '+fdt(SRC.viol?.at))}
+  ${row('Unsafe / imminently dangerous',p.unsafe===undefined?'Unavailable':(p.unsafe?'Unsafe listing: yes':'Unsafe listing: none')+' · '+(p.imm?'Imminently dangerous: yes':'Imminently dangerous: none'),'L&I unsafe & imminently dangerous datasets')}
+  </table>
+  <div class="links"><a href="${CFG.links.tax}" target="_blank" rel="noopener">Official tax balance lookup</a><a href="${CFG.links.prop(p.opa)}" target="_blank" rel="noopener">property.phila.gov</a><a href="${CFG.links.atlas(p.address)}" target="_blank" rel="noopener">Atlas (L&I records)</a></div>
+  <div class="box"><b>Enter verified balance</b><div class="meta">Copy the total owed from the official lookup (use its OPA number ${p.opa}).</div>
+  <input id="mAmt" type="number" inputmode="decimal" placeholder="Total owed, e.g. 7342.18" value="${m.amt??''}"><input id="mDate" type="date" value="${m.asOf||new Date().toISOString().slice(0,10)}"><input id="mNote" placeholder="Note (optional)" value="${esc(m.note||'')}">
+  <button class="pri" id="mSave">Save balance</button> <button class="ghost" id="mClear">Clear</button></div>
+  <div class="sec">Recent violations</div><div id="vl" class="meta">Loading…</div>
+  <div style="margin-top:12px"><button id="dSave" class="${saved.has(opa)?'pri':''}">${saved.has(opa)?'Saved ★':'Save property'}</button></div>`;
+  $('modal').classList.add('show');
+  $('close').onclick=()=>$('modal').classList.remove('show');
+  $('mSave').onclick=()=>{const v=parseFloat($('mAmt').value);if(isNaN(v)||v<0)return;manual[opa]={amt:v,asOf:$('mDate').value,note:$('mNote').value};LS.set('ps_manual',manual);render();openDetail(opa)};
+  $('mClear').onclick=()=>{delete manual[opa];LS.set('ps_manual',manual);render();openDetail(opa)};
+  $('dSave').onclick=()=>{toggleSave(opa);openDetail(opa)};
+  try{const rows=await carto(`SELECT violationdate,violationcode,violationcodetitle,violationstatus FROM ${CFG.tables.viol} WHERE opa_account_num='${opa.replace(/\D/g,'')}' ORDER BY violationdate DESC LIMIT 15`);
+    $('vl').innerHTML=rows.length?rows.map(r=>`<div style="padding:5px 0;border-bottom:1px solid var(--line)">${fday(r.violationdate)} · <b>${esc(r.violationstatus)}</b> · ${esc(r.violationcode)} ${esc(r.violationcodetitle)}</div>`).join(''):'No violation records found.'}
+  catch(e){$('vl').innerHTML='<span class="err">Unavailable ('+esc(e.message)+'). Use the Atlas link.</span>'}
+}
+function toggleSave(o){saved.has(o)?saved.delete(o):saved.add(o);LS.set('ps_saved',[...saved]);render()}
+/* ============ CSV ============ */
+function exportCSV(){
+  const h=['opa_number','address','zip','owner','tax_balance','tax_balance_status','tax_balance_as_of','assessed_value','vacancy_rank','open_violations','open_pm_violations','unsafe','imminently_dangerous','saved','sources'];
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=shown.map(p=>{const b=bal(p);return [p.opa,p.address,p.zip,p.owner,b?b.amt:'',b?(b.src==='manual'?'verified_by_user':'legacy_unverified'):'not_available',b?.asOf||'',p.assess?.value??'',p.rank,p.viol?.open??'',p.viol?.pm??'',p.unsafe??'',p.imm??'',saved.has(p.opa)?'yes':'','City of Philadelphia open data (OPA, L&I, Vacant Property Indicators); fetched '+new Date().toISOString()].map(q).join(',')});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[h.join(','),...rows].join('\n')],{type:'text/csv'}));a.download='propertyscout_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+}
+function splitCSV(l){const o=[];let c='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(ch==='"'){if(q&&l[i+1]==='"'){c+='"';i++}else q=!q}else if(ch===','&&!q){o.push(c);c=''}else c+=ch}o.push(c);return o}
+function importCSV(text){
+  const lines=text.split(/\r?\n/).filter(Boolean);if(lines.length<2)return alert('CSV needs a header row and data.');
+  const h=splitCSV(lines[0]).map(s=>s.trim().toLowerCase());
+  const iO=h.findIndex(x=>/^opa/.test(x)),iA=h.findIndex(x=>/(balance|amount|total)/.test(x)),iD=h.findIndex(x=>/(as_of|date)/.test(x)),iN=h.findIndex(x=>/note/.test(x));
+  if(iO<0||iA<0)return alert('Need columns: opa_number and balance (optional: as_of, note).');
+  let n=0;for(const l of lines.slice(1)){const c=splitCSV(l),o=(c[iO]||'').replace(/\D/g,''),a=parseFloat((c[iA]||'').replace(/[$,]/g,''));if(o&&!isNaN(a)){manual[o]={amt:a,asOf:iD>=0?c[iD]:'',note:iN>=0?c[iN]:'imported'};n++}}
+  LS.set('ps_manual',manual);render();alert(n+' balances imported.');
+}
+/* ============ Wire up ============ */
+function init(){
+  map=L.map('map',{preferCanvas:true}).setView([39.99,-75.14],11);rend=L.canvas({padding:.5});
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors © CARTO'}).addTo(map);
+  layer=L.layerGroup().addTo(map);
+  ['q','min','mode','rank','sort','fViol','fPM','fUns','fSaved'].forEach(i=>$(i).addEventListener(i==='q'||i==='min'?'input':'change',()=>{limit=150;render()}));
+  $('items').addEventListener('click',e=>{const s=e.target.closest('[data-s]');if(s){e.stopPropagation();toggleSave(s.dataset.s);return}if(e.target.id==='more'){limit+=150;render();return}const it=e.target.closest('.item');if(it)openDetail(it.dataset.o)});
+  $('modal').addEventListener('click',e=>{if(e.target.id==='modal')$('modal').classList.remove('show')});
+  $('bRefresh').onclick=loadAll;$('bExport').onclick=exportCSV;$('bImport').onclick=()=>$('fImport').click();
+  $('fImport').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(importCSV);e.target.value=''};
+  $('tList').onclick=()=>{$('main').classList.remove('map');$('tList').classList.add('on');$('tMap').classList.remove('on')};
+  $('tMap').onclick=()=>{$('main').classList.add('map');$('tMap').classList.add('on');$('tList').classList.remove('on');setTimeout(()=>map.invalidateSize(),50)};
+  loadAll();
+}
+init();
+</script>
+</body>
+</html>
